@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8" />
+<title>Innebandy Shooter Deluxe</title>
+
+<style>
+    body {
+        background: #101010;
+        margin: 0;
+        overflow: hidden;
+        font-family: Arial, sans-serif;
+        color: white;
+    }
+
+    #shop {
+        position: absolute;
+        bottom: 20px;
+        right: 20px;
+        background: #222;
+        padding: 15px;
+        border-radius: 15px;
+        width: 220px;
+        border: 2px solid #444;
+        box-shadow: 0 0 10px #000;
+    }
+
+    button {
+        width: 100%;
+        padding: 10px;
+        cursor: pointer;
+        margin-top: 10px;
+        border-radius: 8px;
+        background: #444;
+        color: white;
+        border: 0;
+    }
+
+    button:hover {
+        background: #666;
+    }
+
+    #stats {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(0,0,0,0.3);
+        padding: 10px 15px;
+        border-radius: 10px;
+        font-size: 18px;
+    }
+</style>
+</head>
+
+<body>
+<canvas id="gameCanvas" width="900" height="550"></canvas>
+
+<div id="stats">
+    Coins: <span id="coins">0</span> |
+    Highscore: <span id="highscore">0</span>
+</div>
+
+<!-- SHOP -->
+<div id="shop">
+    <h3>Shop</h3>
+    <p>Din klubba lvl: <span id="stickLvl">1</span></p>
+    <button id="buyStick">Uppgradera klubba (50 coins)</button>
+    <p id="message"></p>
+</div>
+
+<!-- SOUNDS -->
+<audio id="shotSound" src="https://actions.google.com/sounds/v1/foley/punch_soft_02.mp3"></audio>
+<audio id="hitSound" src="https://actions.google.com/sounds/v1/cartoon/pop.ogg"></audio>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// 🔊 Sounds
+const shotSound = document.getElementById("shotSound");
+const hitSound = document.getElementById("hitSound");
+
+let angle = 0;
+let coins = 0;
+let stickLevel = 1;
+
+// Highscore saved in browser
+let highscore = localStorage.getItem("innebandyHighscore") ? Number(localStorage.getItem("innebandyHighscore")) : 0;
+
+// Stats UI
+document.getElementById("highscore").textContent = highscore;
+
+const player = { x: 130, y: 275 };
+
+const targetCrosses = [
+    { x: 750, y: 150 },
+    { x: 750, y: 275 },
+    { x: 750, y: 400 }
+];
+
+// Mouse aiming
+canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    angle = Math.atan2(my - player.y, mx - player.x);
+});
+
+// Click to shoot
+canvas.addEventListener("click", () => shootBall());
+
+// Animation of ball trails
+let particles = [];
+
+function drawParticles() {
+    for (let p of particles) {
+        ctx.fillStyle = `rgba(255,255,255,${p.a})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        p.x += p.vx;
+        p.y += p.vy;
+        p.a -= 0.02;
+    }
+    particles = particles.filter(p => p.a > 0);
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Background goal
+    ctx.strokeStyle = "#888";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(700, 100, 150, 350);
+
+    // Player (circle)
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Player stick graphic
+    ctx.strokeStyle = "#a0522d";
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(player.x + Math.cos(angle) * (40 + stickLevel * 5),
+               player.y + Math.sin(angle) * (40 + stickLevel * 5));
+    ctx.stroke();
+
+    // Arrow
+    ctx.strokeStyle = "yellow";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(player.x + Math.cos(angle) * 100, player.y + Math.sin(angle) * 100);
+    ctx.stroke();
+
+    // Target crosses
+    ctx.strokeStyle = "red";
+    ctx.lineWidth = 6;
+    for (let c of targetCrosses) {
+        ctx.beginPath();
+        ctx.moveTo(c.x - 20, c.y - 20);
+        ctx.lineTo(c.x + 20, c.y + 20);
+        ctx.moveTo(c.x + 20, c.y - 20);
+        ctx.lineTo(c.x - 20, c.y + 20);
+        ctx.stroke();
+    }
+
+    drawParticles();
+    requestAnimationFrame(draw);
+}
+draw();
+
+function shootBall() {
+    shotSound.play();
+
+    let bx = player.x;
+    let by = player.y;
+
+    const speed = 12 + stickLevel * 3;
+    const vx = Math.cos(angle) * speed;
+    const vy = Math.sin(angle) * speed;
+
+    let interval = setInterval(() => {
+        bx += vx;
+        by += vy;
+
+        // Particle effect
+        particles.push({
+            x: bx,
+            y: by,
+            vx: -vx * 0.2,
+            vy: -vy * 0.2,
+            size: 4,
+            a: 1
+        });
+
+        // Hit detection
+        for (let c of targetCrosses) {
+            if (Math.hypot(bx - c.x, by - c.y) < 25) {
+                hitSound.play();
+                coins += 20;
+
+                if (coins > highscore) {
+                    highscore = coins;
+                    document.getElementById("highscore").textContent = highscore;
+                    localStorage.setItem("innebandyHighscore", highscore);
+                }
+
+                document.getElementById("coins").textContent = coins;
+                clearInterval(interval);
+                return;
+            }
+        }
+
+        // Stop if ball exits
+        if (bx > canvas.width || by < 0 || by > canvas.height) {
+            clearInterval(interval);
+        }
+    }, 20);
+}
+
+// SHOP
+document.getElementById("buyStick").addEventListener("click", () => {
+    const msg = document.getElementById("message");
+
+    if (coins >= 50) {
+        coins -= 50;
+        stickLevel++;
+        msg.textContent = "Du uppgraderade klubban!";
+        document.getElementById("stickLvl").textContent = stickLevel;
+    } else {
+        msg.textContent = "Du saknar coins!";
+    }
+
+    document.getElementById("coins").textContent = coins;
+    setTimeout(() => msg.textContent = "", 2000);
+});
+</script>
+
+</body>
+</html>
